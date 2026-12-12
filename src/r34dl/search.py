@@ -126,10 +126,8 @@ class SearchTab(QWidget):
         self.dl_btn.setToolTip("Download the ticked posts · arrow: download them as one folder or ZIP (albums)")
         dl_menu = QMenu(self.dl_btn)
         dl_menu.addAction("Download", self.download_selected)
-        dl_menu.addAction("Download as folder…", lambda: self.win.download_album(
-            self.model.selected_posts(), self._include, zipped=False))
-        dl_menu.addAction("Download as ZIP…", lambda: self.win.download_album(
-            self.model.selected_posts(), self._include, zipped=True))
+        dl_menu.addAction("Download as folder…", lambda: self.download_ticked(False))
+        dl_menu.addAction("Download as ZIP…", lambda: self.download_ticked(True))
         self.dl_btn.setMenu(dl_menu)
         self.dl_btn.clicked.connect(self.download_selected)
         sv.addWidget(self.dl_btn)
@@ -502,7 +500,9 @@ class SearchTab(QWidget):
         self.refresh_thumbs()
 
     def _post_menu(self, row: int, pos):
-        m = self._make_post_menu(self.model.posts[row])
+        post = self.model.posts[row]
+        ticked = self.model.selected_posts() if post.id in self.model.checked else []
+        m = self._make_ticked_menu(ticked) if len(ticked) > 1 else self._make_post_menu(post)
         m.exec(pos)
         m.deleteLater()
 
@@ -520,6 +520,23 @@ class SearchTab(QWidget):
             m.addAction("Download", lambda: self.win.download_posts([post], self._include))
         m.addAction("Remove from favorites" if post.id in self.model.favorites else "Add to favorites",
                     lambda: self.win.toggle_favorite(post))
+        return m
+
+    def _make_ticked_menu(self, posts: list[Post]) -> QMenu:
+        """Right-click on one of several ticked posts: the actions apply to all the ticked posts."""
+        n = len(posts)
+        m = QMenu(self)
+        m.addAction(f"Open {n} in background tabs", lambda: [self._open(p, True) for p in posts])
+        m.addAction(f"Open {n} together", lambda: self.win.open_together(posts))
+        m.addSeparator()
+        m.addAction(f"Download {n}", self.download_selected)
+        m.addAction(f"Download {n} as folder…", lambda: self.download_ticked(False))
+        m.addAction(f"Download {n} as ZIP…", lambda: self.download_ticked(True))
+        todo = [p for p in posts if p.id not in self.model.favorites]
+        if todo:
+            m.addAction(f"Add {len(todo)} to favorites", lambda: [self.win.toggle_favorite(p) for p in todo])
+        else:
+            m.addAction(f"Remove {n} from favorites", lambda: [self.win.toggle_favorite(p) for p in posts])
         return m
 
     def _on_post_clicked(self, row: int, background: bool):
@@ -560,7 +577,24 @@ class SearchTab(QWidget):
         self.slideshow_btn.setEnabled(bool(self.model.posts))
 
     def download_selected(self):
-        self.win.download_posts(self.model.selected_posts(), self._include)
+        posts = self.model.selected_posts()
+        self.win.download_posts(posts, self._include, queued=self._untick_after(posts))
+
+    def download_ticked(self, zipped: bool):
+        posts = self.model.selected_posts()
+        self.win.download_album(posts, self._include, zipped, queued=self._untick_after(posts))
+
+    def _untick_after(self, posts: list[Post]):
+        """queued callback: clear these ticks once their downloads are queued, if Settings say so."""
+        def queued(targets):
+            if targets and self.win.cfg["clear_ticks"]:
+                self.model.untick({p.id for p in posts})
+                self._update_counts()
+        return queued
+
+    def reload(self):
+        """⟳ Reload / F5: the same search again from the start."""
+        self.search()
 
     def add_tag(self, box: str, tag: str):
         """Append a tag to this tab's include or exclude box (one per line, no duplicates)."""

@@ -328,6 +328,9 @@ class SettingsDialog(QDialog):
         self.hide_check.setChecked(bool(cfg.get("hide_downloaded", False)))
         bl.addWidget(self.hide_check)
         bl.addWidget(hint_label("Downloaded posts get a green ↓ mark. Hiding applies from your next search."))
+        self.clear_ticks_check = QCheckBox("Untick posts after downloading the ticked posts")
+        self.clear_ticks_check.setChecked(bool(cfg.get("clear_ticks", False)))
+        bl.addWidget(self.clear_ticks_check)
         clear = QPushButton("Clear download history…")
         clear.clicked.connect(self._clear_history)
         bl.addWidget(clear, 0, Qt.AlignLeft)
@@ -550,6 +553,7 @@ class SettingsDialog(QDialog):
             save_dir=str(expand_dir(self.dir_edit.text().strip() or self._cfg["save_dir"])),
             template=self._templates.get("rule34.xxx", self._cfg["template"]), start_muted=self.muted_check.isChecked(), loop_videos=self.loop_check.isChecked(),
             remember_include=self.remember_check.isChecked(), hide_downloaded=self.hide_check.isChecked(),
+            clear_ticks=self.clear_ticks_check.isChecked(),
             infinite_scroll=self.infinite_check.isChecked(),
             theme=self.theme_box.currentData(), hover_preview=self.hover_check.isChecked(),
             sharp_thumbs=self.sharp_check.isChecked(), download_speed=self.speed_box.currentData(),

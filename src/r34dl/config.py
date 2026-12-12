@@ -32,6 +32,7 @@ DEFAULTS = {
     "saved_searches": {},  # name -> {"include": str, "exclude": str}
     "followed": [],  # followed tags, one-click searches in the Searches menu
     "hide_downloaded": False,
+    "clear_ticks": False,  # untick posts once Download N (or as folder/ZIP) has queued them
     "download_speed": "polite",  # or "fast": more at once and e-hentai at the userscript's pace (downloader.SPEEDS)
     "blacklist": "",  # tags excluded from every search, same syntax as the tag boxes
     "slideshow": dict(SLIDESHOW),  # last slideshow options; missing or bad values fall back one by one

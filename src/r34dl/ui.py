@@ -166,6 +166,12 @@ class MainWindow(QMainWindow):
         new.setToolTip("Open an empty search tab (Ctrl+T)")
         new.triggered.connect(lambda: self.open_search_tab(focus=True))
         tb.addAction(new)
+        reload = QAction("⟳ Reload", self)
+        reload.setShortcut(QKeySequence("F5"))
+        reload.setToolTip("Load the current tab again: a search searches again, a post tab reloads its picture or "
+                          "video (F5)")
+        reload.triggered.connect(self.reload_current)
+        tb.addAction(reload)
         fav = QAction("♥ Favorites", self)
         fav.setToolTip("Your favorite posts (♥ in a post tab or right-click a thumbnail to add)")
         fav.triggered.connect(self.open_favorites)
@@ -221,6 +227,11 @@ class MainWindow(QMainWindow):
             sb.addWidget(w)
 
     # ---- tabs
+    def reload_current(self):
+        reload = getattr(self.tabs.currentWidget(), "reload", None)
+        if reload:
+            reload()
+
     def site(self, name: str) -> Site:
         return self.sites[name]
 
@@ -743,7 +754,9 @@ class MainWindow(QMainWindow):
             return "+".join(sorted(shared))
         return "_".join(api.split_tags(search))[:60] or "album"
 
-    def download_album(self, posts: list[Post], search: str, zipped: bool):
+    def download_album(self, posts: list[Post], search: str, zipped: bool, queued=None):
+        """queued as in download_posts (not called when the name dialog is cancelled)."""
+        queued = queued or (lambda targets: None)
         if not posts:
             QMessageBox.information(self, "Download as…", "Tick the posts you want first.")
             return
@@ -759,7 +772,7 @@ class MainWindow(QMainWindow):
             return
         save_dir = expand_dir(self.cfg["save_dir"])
         if not zipped:
-            self.download_posts(posts, search, album=save_dir / name)
+            self.download_posts(posts, search, album=save_dir / name, queued=queued)
             return
         try:
             save_dir.mkdir(parents=True, exist_ok=True)
@@ -770,12 +783,13 @@ class MainWindow(QMainWindow):
         job = _ZipJob(name, parts, set())
         self._zip_jobs.append(job)
 
-        def queued(targets):  # before queueing: an item can finish (e.g. "already there") right away
+        def zip_queued(targets):  # before queueing: an item can finish (e.g. "already there") right away
             job.pending = {str(t) for t in targets}
             if not job.pending and job in self._zip_jobs:
                 self._zip_jobs.remove(job)
                 shutil.rmtree(parts, ignore_errors=True)
-        self.download_posts(posts, search, album=parts, queued=queued)
+            queued(targets)
+        self.download_posts(posts, search, album=parts, queued=zip_queued)
 
     def _album_progress(self, url: str, target: str, ok: bool):
         for job in list(self._zip_jobs):

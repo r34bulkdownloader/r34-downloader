@@ -343,6 +343,9 @@ class ViewerTab(QWidget):
         self.browser_btn.clicked.connect(lambda: open_in_browser(self.post))
         self.download_btn = QPushButton("Download")
         self.download_btn.clicked.connect(lambda: self.download_requested.emit(self.post))
+        self.reload_btn = QPushButton("⟳ Reload")
+        self.reload_btn.setToolTip("Load this picture or video again (F5)")
+        self.reload_btn.clicked.connect(self.reload)
         self.fullscreen_btn = QPushButton("⛶ Fullscreen")
         self.fullscreen_btn.setToolTip("Show this post full screen (F, or double-click a video/GIF) · Esc leaves")
         self.fullscreen_btn.clicked.connect(self.toggle_fullscreen)
@@ -352,6 +355,7 @@ class ViewerTab(QWidget):
         actions.addSpacing(12)
         actions.addWidget(self.selected)
         actions.addStretch(1)
+        actions.addWidget(self.reload_btn)
         actions.addWidget(self.fullscreen_btn)
         self.fav_btn = QPushButton("♡ Favorite")
         self.fav_btn.setToolTip("Add this post to (or remove it from) your favorites")
@@ -362,7 +366,7 @@ class ViewerTab(QWidget):
         # Space/arrows belong to this tab, so buttons shouldn't take keyboard focus and swallow them.
         for w in (self.play_btn, self.mute_btn, self.selected, self.browser_btn, self.download_btn, self.fav_btn,
                   self.prev_btn, self.next_btn, self.seek, self.volume, self.tag_list, self.zoom_reset_btn,
-                  self.zoom_view, self.fullscreen_btn):
+                  self.zoom_view, self.fullscreen_btn, self.reload_btn):
             w.setFocusPolicy(Qt.NoFocus)
         lay.addLayout(actions)
         model.dataChanged.connect(self._sync_selected)
@@ -440,6 +444,17 @@ class ViewerTab(QWidget):
         token = self._load_id
         self._resolve(post, lambda p, err: self._on_resolved(token, p, err),
                       alive=lambda: token == self._load_id and not self._released and post is self.post)
+
+    def reload(self):
+        """Load the shown post again. A video gets a brand-new player: a stuck one ("demux failed") stays stuck."""
+        if self._player is not None:
+            self._start_muted = self._audio.isMuted()  # the new player keeps the Mute button's state
+            self._player.stop()
+            self._player.setSource(QUrl())
+            self._player.deleteLater()
+            self._audio.deleteLater()
+            self._player = self._audio = None
+        self.show_post(self.post)
 
     def _on_resolved(self, token: int, post: Post, err: str | None):
         if token != self._load_id or self._released or post is not self.post:

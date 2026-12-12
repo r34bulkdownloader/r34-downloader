@@ -1758,3 +1758,53 @@ def test_import_of_a_wrong_file_changes_nothing(fresh, monkeypatch, tmp_path):
     before = dict(fresh.cfg)
     fresh.import_backup(str(bad), "replace")
     assert warned == ["This isn't an R34 Downloader backup."] and fresh.cfg == before
+
+
+def test_reload_gives_video_a_new_player_and_keeps_mute(fresh, monkeypatch):
+    tab, _ = _video_tab(fresh, monkeypatch)
+    old = tab._player
+    tab._toggle_mute()  # unmuted by the user
+    fresh.tabs.setCurrentWidget(tab)
+    fresh.reload_current()  # the toolbar's ⟳ Reload / F5
+    assert tab._player is not None and tab._player is not old
+    assert not tab._audio.isMuted() and tab.controls.isVisibleTo(tab)
+
+
+def test_reload_search_tab_searches_again(fresh, monkeypatch):
+    calls = []
+    monkeypatch.setattr(fresh.first, "search", lambda: calls.append(1))
+    fresh.tabs.setCurrentWidget(fresh.first)
+    fresh.reload_current()
+    assert calls == [1]
+
+
+def test_clear_ticks_after_download_setting(fresh, monkeypatch):
+    monkeypatch.setattr(fresh.downloader, "add", lambda items: None)
+    st = fresh.first
+    st.model.append([mk(1), mk(2), mk(3)])
+    st.model.checked = {1, 2}
+    st.download_selected()
+    assert st.model.checked == {1, 2}  # off by default
+    fresh.cfg["clear_ticks"] = True
+    st.model.checked = {1, 2, 3}
+    monkeypatch.setattr(st.model, "selected_posts", lambda: [mk(1), mk(2)])  # 3 ticked after the click
+    st.download_selected()
+    assert st.model.checked == {3} and st.dl_btn.text() == "Download 1"
+
+
+def test_right_click_on_ticked_post_acts_on_all_ticked(fresh, monkeypatch):
+    st = fresh.first
+    st.model.append([mk(1), mk(2), mk(3)])
+    st.model.checked = {1, 3}
+    texts = lambda m: [a.text() for a in m.actions() if a.text()]
+    ticked = st._make_ticked_menu(st.model.selected_posts())
+    assert "Download 2" in texts(ticked) and "Add 2 to favorites" in texts(ticked)
+    shown = []
+
+    class Stub:
+        exec = deleteLater = lambda *a: None
+    monkeypatch.setattr(st, "_make_ticked_menu", lambda posts: shown.append([p.id for p in posts]) or Stub())
+    monkeypatch.setattr(st, "_make_post_menu", lambda post: shown.append(post.id) or Stub())
+    st._post_menu(0, QPoint())  # ticked: menu for both
+    st._post_menu(1, QPoint())  # not ticked: menu for that one post
+    assert shown == [[1, 3], 2]

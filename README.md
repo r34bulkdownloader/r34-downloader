@@ -20,7 +20,8 @@ Current version: **1.4.0**
 
 ### Searching
 - **Search tabs:** each tab has its own include and exclude tag boxes, its own results, ticks and paging.
-  Open a new one with **＋ New search** (Ctrl+T).
+  Open a new one with **＋ New search** (Ctrl+T). **⟳ Reload** (F5) loads the current tab again: a search
+  searches again, a post tab loads its picture or video again.
 - **Tag boxes:** one tag per line (spaces and commas work too). Inside a tag, use `_` instead of a space
   (`long_hair`). Site extras work: `rating:questionable`, `rating:explicit`, `sort:score`, `score:>=50`.
   Ctrl+Enter searches.
@@ -41,6 +42,7 @@ Current version: **1.4.0**
 - A green **↓** marks posts you downloaded before; a setting hides them from new searches.
 - **♥** marks favorites.
 - Right-click a thumbnail: open in a tab or background tab, open in browser, download, add to favorites.
+  Right-click one of several ticked posts and the menu acts on all of them (open, open together, download, favorite).
 
 ### Post tabs
 - Click a thumbnail to open the post in its own tab; Ctrl+click or middle-click opens it in the background.
@@ -55,7 +57,8 @@ Current version: **1.4.0**
   mouse moves and hide after 2 seconds. Esc or F leaves.
 - **Tag list** grouped and coloured like the site (Copyright, Character, Artist, General, Meta) with post counts.
   Click a tag to search it in a new tab; right-click to add it to include/exclude, copy it, or follow it.
-- Buttons for **Download**, **♥ Favorite**, **Open in browser**, and a **Selected** tick that mirrors the grid.
+- Buttons for **Download**, **♥ Favorite**, **Open in browser**, **⟳ Reload** (if a video won't play), and a
+  **Selected** tick that mirrors the grid.
 
 ### Favorites
 - **♥ Favorites** in the toolbar opens your favorites as a grid with the same ticking and downloading.
@@ -79,7 +82,7 @@ Current version: **1.4.0**
 
 ### Downloading
 - **Download N** downloads the ticked posts. Three downloads run at once (5 to 16 at the Fast download speed), failed ones are retried, and the
-  status bar has **Retry failed** and **Cancel**.
+  status bar has **Retry failed** and **Cancel**. Settings can untick the posts once they're queued.
 - **Download as folder…** or **Download as ZIP…** (the arrow on the Download button) saves the ticked posts as
   one numbered album. The name is suggested from the shared artist.
 - **Open together:** the ticked posts side by side in one tab; ◀/▶ in posts opened from it step through just

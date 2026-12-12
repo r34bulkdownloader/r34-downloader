@@ -109,6 +109,11 @@ class ResultsModel(QAbstractListModel):
         ticked = [p for i, p in self.known.items() if i in self.checked]
         return sorted(ticked, key=lambda p: self.page_of.get(p.id, 0))  # stable: keeps order within a page
 
+    def untick(self, ids: set[int]):
+        self.checked -= ids
+        if self.posts:
+            self.dataChanged.emit(self.index(0), self.index(len(self.posts) - 1), [Qt.CheckStateRole])
+
     def set_all(self, mode: str):
         for p in self.posts:
             if mode == "all":

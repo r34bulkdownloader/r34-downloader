@@ -17,7 +17,13 @@ Plans after 1.0. Nothing here is promised or scheduled.
 
 ## Ideas
 - Tag sidecar file: optional `.txt` with the post's tags next to each download.
+- Setting: clear the ticks after downloading the ticked posts (Download N, as folder or as ZIP).
+- Right-click menu aware of the selection: with several posts ticked, right-clicking one of them offers the
+  actions for all of them (open in tabs, download, add to favorites), not just the one under the mouse.
+- **Reload** button in post tabs that loads the picture or video again.
 
 ## Known small issues
+- Some videos randomly fail with "demux failed"; closing the tab and opening the post again fixes it (hence
+  the Reload button above). Worth finding out why the first load fails.
 - Downloader can announce "finished" twice in a rare nested case (nothing listens to it today).
 - Two app instances saving settings at the same moment could clash.

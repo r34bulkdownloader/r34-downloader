@@ -130,14 +130,14 @@ def slideshow_options(saved) -> dict:
 
 
 def _write_private(p: Path, data) -> None:
-    """Write JSON atomically (temp file + rename), readable only by the user."""
+    """Write JSON (or text, if data is a str) atomically (temp file + rename), readable only by the user."""
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w") as f:
-            json.dump(data, f, indent=2)
+            f.write(data) if isinstance(data, str) else json.dump(data, f, indent=2)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
@@ -184,17 +184,7 @@ def write_favorites(entries: list[dict], site: str = "rule34.xxx") -> None:
 
 def write_history(ids, site: str = "rule34.xxx") -> None:
     """Replace a site's download history (imports); atomic, readable only by the user."""
-    p = history_path(site)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        with os.fdopen(fd, "w") as f:
-            f.write("".join(f"{i}\n" for i in sorted(ids)))
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
-    os.replace(tmp, p)
+    _write_private(history_path(site), "".join(f"{i}\n" for i in sorted(ids)))
 
 
 def update_favorites(add: dict | None = None, remove_id: int | None = None, site: str = "rule34.xxx") -> list[dict]:

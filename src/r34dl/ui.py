@@ -38,16 +38,6 @@ from .widgets import PIXMAP_CACHE_KB, THUMB_MAX, THUMB_MIN, THUMB_STEP, expand_d
 
 log = logging.getLogger(__name__)
 
-# Kept importable from r34dl.ui (tests and older code refer to them here).
-from PySide6.QtGui import QDesktopServices, QMovie, QTextCursor  # noqa: E402,F401
-from PySide6.QtMultimedia import QMediaPlayer  # noqa: E402,F401
-from .widgets import VideoView  # noqa: E402,F401
-from PySide6.QtNetwork import QNetworkReply  # noqa: E402,F401
-from PySide6.QtWidgets import QListView  # noqa: E402,F401
-from .dialogs import LogDialog  # noqa: E402,F401
-from .grid import HoverPreview, ResultsView, checkbox_rect  # noqa: E402,F401
-from .viewer import TAG_COLORS, SeekSlider, TagList, ZoomView  # noqa: E402,F401
-from .widgets import BLACKLIST_SERVER_MAX, CELL_PAD  # noqa: E402,F401
 
 @dataclass
 class _ZipJob:
@@ -158,9 +148,6 @@ class MainWindow(QMainWindow):
     def _build_ui(self):
         tb = QToolBar("Main")
         tb.setMovable(False)
-        act = QAction("⚙ Settings", self)
-        act.triggered.connect(self.open_settings)
-        tb.addAction(act)
         new = QAction("＋ New search", self)
         new.setShortcut(QKeySequence("Ctrl+T"))
         new.setToolTip("Open an empty search tab (Ctrl+T)")
@@ -197,6 +184,9 @@ class MainWindow(QMainWindow):
         self.size_slider.setValue(max(THUMB_MIN, min(THUMB_MAX, self.cfg["thumb_size"])))
         self.size_slider.valueChanged.connect(self._set_thumb_size)
         tb.addWidget(self.size_slider)
+        act = QAction("⚙ Settings", self)
+        act.triggered.connect(self.open_settings)
+        tb.addAction(act)
         self.addToolBar(tb)
 
         self.tabs = QTabWidget()
@@ -225,6 +215,7 @@ class MainWindow(QMainWindow):
         self.resume_btn.hide()
         for w in (self.progress_bar, self.progress_label, self.retry_btn, self.cancel_btn, self.resume_btn):
             sb.addWidget(w)
+        self._on_progress(0, 0, 0, 0)  # idle: only "Downloads: idle" shows
 
     # ---- tabs
     def reload_current(self):
@@ -682,6 +673,7 @@ class MainWindow(QMainWindow):
             def listed(pages, err):
                 if running and running[-1] in self._listings:  # Cancel already cleared the list
                     self._listings.remove(running[-1])
+                    self._on_progress(*self._last_progress)
                 running.append("done")
                 if cancels != self._cancels:
                     return  # Cancel was pressed meanwhile: queue nothing
@@ -694,6 +686,7 @@ class MainWindow(QMainWindow):
             if not running:  # not answered right away
                 running.append(stop)
                 self._listings.append(stop)
+                self._on_progress(*self._last_progress)  # shows Cancel while listing
         step()
 
     def _queue_posts(self, posts: list[Post], search: str, album: Path | None, queued) -> list[Path]:
@@ -719,6 +712,7 @@ class MainWindow(QMainWindow):
             self.downloader.add(plain)
         if eh:
             self.feeder.add(eh)
+            self._on_progress(*self._last_progress)  # e-hentai pictures wait on their pages: show Cancel now
         return targets
 
     def _on_eh_paused(self, msg: str):
@@ -858,7 +852,8 @@ class MainWindow(QMainWindow):
         self._zip_jobs.clear()
 
     def _on_item_done(self, url: str, target: str, ok: bool):
-        site_id = (self._url_ids.get(url) or self._target_ids.get(target)) if ok else None
+        # popped once done (they'd only grow); failed ones stay for Retry failed
+        site_id = (self._url_ids.pop(url, None) or self._target_ids.pop(target, None)) if ok else None
         if site_id is None or site_id[1] in self.downloaded[site_id[0]]:
             return
         site, post_id = site_id
@@ -876,7 +871,13 @@ class MainWindow(QMainWindow):
         self.progress_bar.setMaximum(max(total, 1))
         self.progress_bar.setValue(done)
         waiting = f" · {self.feeder.waiting} e-hentai waiting" if self.feeder.waiting else ""
-        self.progress_label.setText(f"{done}/{total} · {active} active · {failed + self._eh_failed} failed{waiting}")
+        failed += self._eh_failed
+        busy = bool(total or self.feeder.active or self._listings or self._zip_jobs)
+        self.progress_bar.setVisible(busy)
+        self.cancel_btn.setVisible(busy)
+        self.retry_btn.setVisible(bool(failed))
+        self.progress_label.setText(f"Downloads: {done}/{total} · {active} active · {failed} failed{waiting}"
+                                    if busy or failed else "Downloads: idle")
 
     def closeEvent(self, e):
         if self.downloader.active or self.feeder.active or self._listings or self._zip_jobs:

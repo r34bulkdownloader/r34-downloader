@@ -46,6 +46,12 @@ PIXMAP_CACHE_KB = 64 * 1024  # decoded thumbnails kept in memory; the rest stay 
 VIDEO_EXT = {"webm", "mp4"}
 
 
+# The main action of a panel (Search, Download N) in the theme's highlight colour; palette() follows theme changes.
+PRIMARY_STYLE = ("QPushButton, QToolButton { background: palette(highlight); color: palette(highlighted-text); "
+                 "font-weight: bold; border: none; border-radius: 4px; padding: 6px; }"
+                 "QPushButton:hover, QToolButton:hover { background: palette(link); }")
+
+
 def wrapped(html: str) -> QLabel:
     lab = QLabel(html)
     lab.setWordWrap(True)

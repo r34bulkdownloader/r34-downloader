@@ -3,7 +3,7 @@ import logging
 import threading
 
 from PySide6.QtCore import (
-    QBuffer, QByteArray, QIODevice, QSize, Qt, QTimer, QUrl, Signal,
+    QBuffer, QByteArray, QIODevice, QSize, Qt, QTemporaryFile, QTimer, QUrl, Signal,
 )
 from PySide6.QtGui import (
     QColor, QFont, QGuiApplication, QImage, QImageReader, QKeySequence, QMovie, QPainter, QPalette, QPixmap,
@@ -25,6 +25,8 @@ from .theme import readable
 from .widgets import DETAIL_MAX_PIXELS, VIDEO_EXT, FullscreenWindow, VideoView, hint_label, open_in_browser
 
 log = logging.getLogger(__name__)
+# Qt refuses to decode images over 256 MB even when scaling them down (a 9000x9000 PNG); 1 GB covers ~16000 px.
+QImageReader.setAllocationLimit(1024)
 IMAGE_LIMIT_TEXT = ("e-hentai's image limit is reached. Try again later, or log in in Settings "
                     "for a higher limit.")
 
@@ -258,6 +260,7 @@ class ViewerTab(QWidget):
         self._movie: QMovie | None = None
         self._buf: QBuffer | None = None
         self._player: QMediaPlayer | None = None
+        self._video_file: QTemporaryFile | None = None  # set once streaming failed and the video was downloaded
         self._audio: QAudioOutput | None = None
         self._released = False
         self._want_play = True
@@ -447,6 +450,10 @@ class ViewerTab(QWidget):
 
     def reload(self):
         """Load the shown post again. A video gets a brand-new player: a stuck one ("demux failed") stays stuck."""
+        self._drop_player()
+        self.show_post(self.post)
+
+    def _drop_player(self):
         if self._player is not None:
             self._start_muted = self._audio.isMuted()  # the new player keeps the Mute button's state
             self._player.stop()
@@ -454,7 +461,19 @@ class ViewerTab(QWidget):
             self._player.deleteLater()
             self._audio.deleteLater()
             self._player = self._audio = None
-        self.show_post(self.post)
+
+    def _on_video_error(self, msg: str):
+        """Streaming sometimes fails ("demux failed"): the first time, download the whole file and play it from
+        disk with a fresh player; only a file that fails from disk too shows the error."""
+        if self._reply is not None:
+            return  # the download is under way already
+        if self._video_file is not None:
+            self._show_error(f"Playback error: {msg}")
+            return
+        log.info("post #%s: streaming failed (%s), downloading the video instead", self.post.id, msg)
+        self.media.setText("Loading…")
+        self._reply = self._nam.get(api.request(self.post.file_url))
+        self._reply.finished.connect(self._on_reply)
 
     def _on_resolved(self, token: int, post: Post, err: str | None):
         if token != self._load_id or self._released or post is not self.post:
@@ -609,6 +628,15 @@ class ViewerTab(QWidget):
         reply.deleteLater()
         if err != QNetworkReply.NoError:
             self._show_error(f"Could not load media: {msg}")
+        elif self.post.ext in VIDEO_EXT:  # the download after a failed stream (_on_video_error)
+            # shortcut: the whole video passes through memory once; stream it to the file if huge videos matter
+            self._video_file = QTemporaryFile(f"{QTemporaryFile().fileTemplate()}.{self.post.ext}", self)
+            if not (self._video_file.open() and self._video_file.write(data) == data.size()):
+                self._show_error("Could not save the video for playback")
+                return
+            self._video_file.flush()
+            self._drop_player()
+            self._start_video(QUrl.fromLocalFile(self._video_file.fileName()))
         elif self.post.ext == "gif":
             self._buf = QBuffer(self)
             self._buf.setData(data)
@@ -704,7 +732,7 @@ class ViewerTab(QWidget):
         if self._movie is not None and self.post.width > 0 and self.post.height > 0:
             self._movie.setScaledSize(QSize(self.post.width, self.post.height).scaled(self.media.size(), Qt.KeepAspectRatio))
 
-    def _start_video(self):
+    def _start_video(self, source: QUrl | None = None):
         self.media.hide()
         self.video.show()
         self.controls.show()
@@ -718,11 +746,11 @@ class ViewerTab(QWidget):
             self._player.setLoops(QMediaPlayer.Infinite if self._loop else 1)
             # Keep the button label true even when playback stops by itself (end of a non-looping video).
             self._player.playbackStateChanged.connect(self._on_state)
-            self._player.errorOccurred.connect(lambda _e, msg: self._show_error(f"Playback error: {msg}"))
+            self._player.errorOccurred.connect(lambda _e, msg: self._on_video_error(msg))
             self._player.durationChanged.connect(lambda d: self.seek.setRange(0, d))
             self._player.positionChanged.connect(lambda v: None if self.seek.isSliderDown() else self.seek.setValue(v))
         self._want_play = True
-        self._player.setSource(QUrl(self.post.file_url))
+        self._player.setSource(source or QUrl(self.post.file_url))
         if self.isVisible():
             self._player.play()
 
@@ -776,6 +804,10 @@ class ViewerTab(QWidget):
             self.media.setMovie(None)
             self._movie.deleteLater()
             self._movie = None
+        if self._video_file is not None:  # after the player let go of it
+            self._video_file.remove()
+            self._video_file.deleteLater()
+            self._video_file = None
         if self._buf is not None:
             self._buf.deleteLater()
             self._buf = None

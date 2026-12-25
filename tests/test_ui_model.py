@@ -304,7 +304,7 @@ def test_viewer_download_button_queues_that_post(fresh, monkeypatch):
     fresh._close_tab(fresh.tabs.count() - 1)
 
 
-from PySide6.QtCore import QObject, Signal  # noqa: E402
+from PySide6.QtCore import QByteArray, QObject, Signal  # noqa: E402
 
 
 class _NeverReply(QObject):
@@ -1808,3 +1808,36 @@ def test_right_click_on_ticked_post_acts_on_all_ticked(fresh, monkeypatch):
     st._post_menu(0, QPoint())  # ticked: menu for both
     st._post_menu(1, QPoint())  # not ticked: menu for that one post
     assert shown == [[1, 3], 2]
+
+
+def test_failed_stream_downloads_video_and_plays_it_from_disk(fresh, monkeypatch):
+    sources = []
+    monkeypatch.setattr(ui.QMediaPlayer, "play", lambda self: None)
+    monkeypatch.setattr(ui.QMediaPlayer, "setSource", lambda self, url: sources.append(url))
+
+    class Reply(QObject):
+        finished = Signal()
+        error = lambda self: ui.QNetworkReply.NoError
+        readAll = lambda self: QByteArray(b"webm bytes")
+        errorString = lambda self: ""
+        abort = deleteLater = lambda self: None
+    gets = []
+    monkeypatch.setattr(fresh.nam, "get", lambda req: gets.append(Reply()) or gets[-1])
+    fresh.open_viewer(Post(9, "h", "https://x/9.webm", "", "", [], "s", 0, 1, 1), background=False)
+    tab = fresh.tabs.currentWidget()
+    tab._on_video_error("demux failed")
+    tab._on_video_error("demux failed")  # a repeat while downloading is ignored
+    assert len(gets) == 1
+    gets[0].finished.emit()
+    path = sources[-1].toLocalFile()
+    assert path.endswith(".webm") and open(path, "rb").read() == b"webm bytes"
+    tab._on_video_error("demux failed")  # fails from disk too: now it shows
+    assert "Playback error" in tab.media.text()
+    fresh._close_tab(fresh.tabs.indexOf(tab))
+    import os
+    assert not os.path.exists(path)  # the temporary copy is removed with the tab
+
+
+def test_big_images_are_allowed_to_decode():
+    from PySide6.QtGui import QImageReader
+    assert QImageReader.allocationLimit() >= 1024

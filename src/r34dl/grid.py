@@ -8,12 +8,12 @@ from PySide6.QtCore import (
     QTimer, QUrl, Signal,
 )
 from PySide6.QtGui import (
-    QColor, QFont, QPalette, QMovie, QPainter, QPixmap, QPixmapCache,
+    QColor, QFont, QPalette, QMovie, QPainter, QPen, QPixmap, QPixmapCache,
 )
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply
 from PySide6.QtWidgets import (
-    QLabel, QListView, QStyledItemDelegate, QWidget,
+    QLabel, QListView, QStyle, QStyledItemDelegate, QWidget,
 )
 
 from . import api
@@ -191,6 +191,11 @@ class ThumbDelegate(QStyledItemDelegate):
         s = model.pixmap(post.id)
         if s is not None and not s.isNull():
             painter.drawPixmap(r.left() + (r.width() - s.width()) // 2, r.top() + (r.height() - s.height()) // 2, s)
+        if index.data(Qt.CheckStateRole) == Qt.Checked:  # ticked: tinted and framed, easy to spot in a big grid
+            hl = pal.color(QPalette.Highlight)
+            painter.fillRect(r, QColor(hl.red(), hl.green(), hl.blue(), 60))
+            painter.setPen(QPen(hl, 4))
+            painter.drawRect(r.adjusted(2, 2, -2, -2))
         if post.kind == "gallery":  # title strip along the bottom, under the ↓ / ♥ markers
             tr = QRect(r.left(), r.bottom() - 29, r.width(), 30)
             painter.fillRect(tr, QColor(0, 0, 0, 170))
@@ -395,6 +400,7 @@ class ResultsView(QListView):
     def resizeEvent(self, e):
         self.preview.hover(-1)  # the grid reflows
         super().resizeEvent(e)
+        self._fit_grid()
 
     WHEEL_STEP_PX = 120  # per wheel notch
     zoom_requested = Signal(int)  # +1 bigger / -1 smaller (Ctrl+wheel)
@@ -402,8 +408,15 @@ class ResultsView(QListView):
     def set_thumb_size(self, side: int):
         self.preview.stop()  # the grid reflows: the overlay would sit on another cell
         self.model().thumb_size = side
-        self.setGridSize(QSize(side + CELL_PAD, side + CELL_PAD))  # re-flows the grid
+        self._fit_grid()
         self.viewport().update()
+
+    def _fit_grid(self):
+        """Cells widen a little so the columns fill the whole width (no empty strip on the right)."""
+        side = (self.model().thumb_size if self.model() else 160) + CELL_PAD
+        # the list wraps rows as if its scroll bar were there, so leave room for it either way
+        width = self.width() - 2 * self.frameWidth() - self.style().pixelMetric(QStyle.PM_ScrollBarExtent) - 2
+        self.setGridSize(QSize(max(side, width // max(1, width // side)), side))  # re-flows the grid
 
     def wheelEvent(self, e):
         if e.modifiers() & Qt.ControlModifier and e.angleDelta().y():

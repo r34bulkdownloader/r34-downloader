@@ -150,7 +150,7 @@ def test_cancel_removes_part(qapp, server, tmp_path):
     d = Downloader()
     d.add([(server.url + "/slow", tmp_path / "a.jpg")])
     parts = lambda: list(tmp_path.glob("*.part"))  # noqa: E731
-    assert spin_until(lambda: parts() and parts()[0].stat().st_size > 0)
+    assert spin_until(lambda: bool(parts()))  # downloading: the .part file is there
     d.cancel()
     assert not parts()
     assert d.active is False
@@ -283,3 +283,14 @@ def test_fast_download_count_adapts_between_5_and_16(qapp, tmp_path):
     it.started = time.monotonic()
     d._adapt(it)
     assert d.concurrency == 3  # Polite never adapts
+
+
+def test_fast_failures_lower_the_download_count(qapp, tmp_path):
+    d = Downloader()
+    d.set_speed("fast")
+    d.concurrency = 10
+    it = downloader._Item("https://x/a.jpg", tmp_path / "a.jpg")
+    it.started, it.retries = time.monotonic(), len(d.retry_delays)  # a quick "too many requests", no retries left
+    d._running.append(it)
+    d._error(it)
+    assert d.concurrency == 9

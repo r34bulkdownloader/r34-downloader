@@ -1,3 +1,11 @@
+from PySide6.QtGui import QDesktopServices, QMovie, QTextCursor
+from PySide6.QtMultimedia import QMediaPlayer
+from PySide6.QtNetwork import QNetworkReply
+from PySide6.QtWidgets import QListView
+from r34dl.widgets import BLACKLIST_SERVER_MAX, CELL_PAD, VideoView
+from r34dl.dialogs import LogDialog
+from r34dl.grid import HoverPreview, checkbox_rect
+from r34dl.viewer import SeekSlider, TAG_COLORS, TagList, ZoomView
 import pytest
 
 from r34dl.models import Post
@@ -72,7 +80,7 @@ def test_stale_failed_is_silent(fresh, monkeypatch):
 
 def test_stale_thumb_ignored(fresh):
     class R:
-        def error(self): return ui.QNetworkReply.NoError
+        def error(self): return QNetworkReply.NoError
         def readAll(self):
             from PySide6.QtCore import QBuffer, QByteArray, QIODevice
             pm = QPixmap(4, 4); pm.fill(Qt.red)
@@ -107,7 +115,7 @@ def test_click_checkbox_vs_viewer(fresh, monkeypatch):
     fresh.first.model.append([mk(1)])
     v = fresh.first.view
     cell = v.visualRect(v.model().index(0)).adjusted(4, 4, -4, -4)
-    QTest.mouseClick(v.viewport(), Qt.LeftButton, Qt.NoModifier, ui.checkbox_rect(cell).center())
+    QTest.mouseClick(v.viewport(), Qt.LeftButton, Qt.NoModifier, checkbox_rect(cell).center())
     assert 1 in fresh.first.model.checked and opened == []
     QTest.mouseClick(v.viewport(), Qt.LeftButton, Qt.NoModifier, cell.center())
     assert opened == [(1, False)]
@@ -265,9 +273,9 @@ def test_decode_limited_downscales_huge_image(qapp):
 
 def test_video_plays_only_while_tab_visible(fresh, monkeypatch):
     calls = []
-    monkeypatch.setattr(ui.QMediaPlayer, "play", lambda self: calls.append("play"))
-    monkeypatch.setattr(ui.QMediaPlayer, "pause", lambda self: calls.append("pause"))
-    monkeypatch.setattr(ui.QMediaPlayer, "setSource", lambda self, url: None)  # no real streaming in tests
+    monkeypatch.setattr(QMediaPlayer, "play", lambda self: calls.append("play"))
+    monkeypatch.setattr(QMediaPlayer, "pause", lambda self: calls.append("pause"))
+    monkeypatch.setattr(QMediaPlayer, "setSource", lambda self, url: None)  # no real streaming in tests
     vid = Post(9, "h", "https://x/9.webm", "", "", [], "s", 0, 1, 1)
     fresh.open_viewer(vid, background=True)
     tab = fresh.tabs.widget(fresh.tabs.count() - 1)
@@ -321,7 +329,7 @@ def test_shift_click_selects_range(fresh, monkeypatch):
     v = fresh.first.view
 
     def cb(row):
-        return ui.checkbox_rect(v.visualRect(v.model().index(row)).adjusted(4, 4, -4, -4)).center()
+        return checkbox_rect(v.visualRect(v.model().index(row)).adjusted(4, 4, -4, -4)).center()
 
     QTest.mouseClick(v.viewport(), Qt.LeftButton, Qt.NoModifier, cb(1))  # tick row 1 (id 2)
     QTest.mouseClick(v.viewport(), Qt.LeftButton, Qt.ShiftModifier, cb(4))  # range 1..4 on
@@ -334,7 +342,7 @@ def test_shift_click_selects_range(fresh, monkeypatch):
 def test_tag_edit_inserts_suggestion(fresh):
     ed = fresh.first.exclude_edit
     ed.setPlainText("cat\n-long_ha")
-    ed.moveCursor(ui.QTextCursor.End)
+    ed.moveCursor(QTextCursor.End)
     ed.show_suggestions([("long_hair (3081032)", "long_hair")])
     ed._insert("long_hair (3081032)")
     assert ed.toPlainText() == "cat\n-long_hair\n"
@@ -408,7 +416,7 @@ def test_wheel_scroll_glides_by_pixels(fresh):
     QApplication.processEvents()
     v = fresh.first.view
     sb = v.verticalScrollBar()
-    assert v.verticalScrollMode() == ui.QListView.ScrollPerPixel and sb.maximum() > 300
+    assert v.verticalScrollMode() == QListView.ScrollPerPixel and sb.maximum() > 300
     sb.setValue(0)
     for _ in range(2):  # two quick notches add up
         ev = QWheelEvent(QPointF(10, 10), QPointF(10, 10), QPoint(), QPoint(0, -120),
@@ -422,7 +430,7 @@ def test_wheel_scroll_glides_by_pixels(fresh):
 
 def test_seek_click_jumps_to_position(qapp):
     from PySide6.QtWidgets import QApplication
-    s = ui.SeekSlider(Qt.Horizontal)
+    s = SeekSlider(Qt.Horizontal)
     s.setRange(0, 1000)
     s.resize(400, 24)
     s.show()
@@ -436,9 +444,9 @@ def test_seek_click_jumps_to_position(qapp):
 
 def _video_tab(fresh, monkeypatch, loop=True):
     calls = []
-    monkeypatch.setattr(ui.QMediaPlayer, "play", lambda self: calls.append("play"))
-    monkeypatch.setattr(ui.QMediaPlayer, "pause", lambda self: calls.append("pause"))
-    monkeypatch.setattr(ui.QMediaPlayer, "setSource", lambda self, url: None)  # no real streaming in tests
+    monkeypatch.setattr(QMediaPlayer, "play", lambda self: calls.append("play"))
+    monkeypatch.setattr(QMediaPlayer, "pause", lambda self: calls.append("pause"))
+    monkeypatch.setattr(QMediaPlayer, "setSource", lambda self, url: None)  # no real streaming in tests
     fresh.cfg["loop_videos"] = loop
     fresh.open_viewer(Post(9, "h", "https://x/9.webm", "", "", [], "s", 0, 1, 1), background=True)
     return fresh.tabs.widget(fresh.tabs.count() - 1), calls
@@ -459,18 +467,18 @@ def test_click_or_space_toggles_video(fresh, monkeypatch):
 def test_loop_setting_and_label_sync(fresh, monkeypatch):
     tab, _ = _video_tab(fresh, monkeypatch, loop=False)
     assert tab._player.loops() == 1
-    tab._player.playbackStateChanged.emit(ui.QMediaPlayer.PlayingState)
+    tab._player.playbackStateChanged.emit(QMediaPlayer.PlayingState)
     assert tab.play_btn.text() == "Pause"
-    tab._player.playbackStateChanged.emit(ui.QMediaPlayer.StoppedState)  # video ended by itself
+    tab._player.playbackStateChanged.emit(QMediaPlayer.StoppedState)  # video ended by itself
     assert tab.play_btn.text() == "Play"
     tab2, _ = _video_tab(fresh, monkeypatch, loop=True)
-    assert tab2._player.loops() == ui.QMediaPlayer.Infinite
+    assert tab2._player.loops() == QMediaPlayer.Infinite
 
 
 def test_gif_click_pauses(fresh):
     class FakeMovie:
         def __init__(self): self.paused = False
-        def state(self): return ui.QMovie.NotRunning if self.paused else ui.QMovie.Running
+        def state(self): return QMovie.NotRunning if self.paused else QMovie.Running
         def setPaused(self, p): self.paused = p
     fresh.open_viewer(Post(8, "h", "https://x/8.gif", "", "", [], "s", 0, 1, 1), background=True)
     tab = fresh.tabs.widget(fresh.tabs.count() - 1)
@@ -487,7 +495,7 @@ def test_log_dialog_shows_and_filters(qapp):
     log.lines.clear()
     log.lines.append((logging.INFO, "info line"))
     log.lines.append((logging.WARNING, "warn line"))
-    d = ui.LogDialog()
+    d = LogDialog()
     assert "info line" in d.view.toPlainText()
     d.filter.setCurrentIndex(1)
     assert "info line" not in d.view.toPlainText() and "warn line" in d.view.toPlainText()
@@ -499,7 +507,7 @@ import logging  # noqa: E402
 
 def test_open_in_browser_from_tab_and_grid(fresh, monkeypatch):
     opened = []
-    monkeypatch.setattr(ui.QDesktopServices, "openUrl", staticmethod(lambda u: opened.append(u.toString()) or True))
+    monkeypatch.setattr(QDesktopServices, "openUrl", staticmethod(lambda u: opened.append(u.toString()) or True))
     monkeypatch.setattr(ui.QNetworkAccessManager, "get", lambda self, req: _NeverReply())
     p = Post(77, "h", "https://x/77.jpg", "", "", [], "s", 0, 1, 1)
     fresh.first.model.append([p])
@@ -522,7 +530,7 @@ def test_thumbnail_size_slider_and_ctrl_wheel(fresh):
     fresh.first.model.append([mk(1)])
     fresh.first.model.thumb_ready(1, bytes(ba))
     fresh.size_slider.setValue(300)
-    assert fresh.first.model.thumb_size == 300 and fresh.first.view.gridSize().width() == 300 + ui.CELL_PAD
+    assert fresh.first.model.thumb_size == 300 and fresh.first.view.gridSize().height() == 300 + CELL_PAD
     assert fresh.first.model.pixmap(1).width() == 300
     ev = QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, -120),
                      Qt.NoButton, Qt.ControlModifier, Qt.NoScrollPhase, False)
@@ -535,7 +543,7 @@ def test_thumbnail_size_slider_and_ctrl_wheel(fresh):
 def test_ended_video_does_not_restart_on_tab_switch(fresh, monkeypatch):
     from PySide6.QtGui import QShowEvent
     tab, calls = _video_tab(fresh, monkeypatch, loop=False)
-    tab._player.playbackStateChanged.emit(ui.QMediaPlayer.StoppedState)  # reached the end
+    tab._player.playbackStateChanged.emit(QMediaPlayer.StoppedState)  # reached the end
     calls.clear()
     tab.showEvent(QShowEvent())
     assert "play" not in calls
@@ -670,7 +678,7 @@ def test_background_search_failure_does_not_pop_up(fresh, monkeypatch):
 
 
 def test_tag_list_grouped_like_the_site(qapp):
-    tl = ui.TagList()
+    tl = TagList()
     info = {"blush": ("general", 4010685), "nami_(one_piece)": ("character", 59460), "one_piece": ("copyright", 165590),
             "ai_generated": ("meta", 3662895), "animevixens": ("artist", 915), "1boy": ("general", 3325529)}
     p = Post(1, "h", "https://x/1.jpg", "", "", list(info) + ["unknown_tag"], "s", 0, 1, 1, tag_info=info)
@@ -681,7 +689,7 @@ def test_tag_list_grouped_like_the_site(qapp):
                     "ai_generated  3,662,895", "Other", "unknown_tag"]
     assert tl.tags() == ["one_piece", "nami_(one_piece)", "animevixens", "1boy", "blush", "ai_generated", "unknown_tag"]
     assert not tl.item(0).flags() & Qt.ItemIsSelectable and tl.item(0).data(Qt.UserRole) is None  # heading
-    assert tl.item(1).foreground().color() == ui.TAG_COLORS["copyright"]
+    assert tl.item(1).foreground().color() == TAG_COLORS["copyright"]
 
 
 def test_blacklist_sent_and_filtered_but_include_wins(fresh, monkeypatch):
@@ -693,7 +701,7 @@ def test_blacklist_sent_and_filtered_but_include_wins(fresh, monkeypatch):
     fresh.first.search()
     sent = fetched[-1].split()
     assert sent[:3] == ["3d", "cat", "-dog"] and "-scat" in sent and "-3d" not in sent  # included tag allowed
-    assert len([t for t in sent if t.startswith("-b")]) == ui.BLACKLIST_SERVER_MAX - 1
+    assert len([t for t in sent if t.startswith("-b")]) == BLACKLIST_SERVER_MAX - 1
     p_ok = Post(1, "h", "https://x/1.jpg", "", "", ["cat"], "s", 0, 1, 1)
     p_bad = Post(2, "h", "https://x/2.jpg", "", "", ["cat", "b19"], "s", 0, 1, 1)  # beyond the server cap
     fresh.first._on_page_ready(fresh.first.model.generation, [p_ok, p_bad], 2)
@@ -734,8 +742,8 @@ def test_previous_next_steps_through_search(fresh, monkeypatch):
 
 
 def test_next_on_video_reuses_one_player(fresh, monkeypatch):
-    monkeypatch.setattr(ui.QMediaPlayer, "setSource", lambda self, url: None)
-    monkeypatch.setattr(ui.QMediaPlayer, "play", lambda self: None)
+    monkeypatch.setattr(QMediaPlayer, "setSource", lambda self, url: None)
+    monkeypatch.setattr(QMediaPlayer, "play", lambda self: None)
     monkeypatch.setattr(ui.QNetworkAccessManager, "get", lambda self, req: _NeverReply())
     st = fresh.first
     vids = [Post(i, "h", f"https://x/{i}.webm", "", "", [], "s", 0, 1, 1) for i in (1, 2)]
@@ -849,7 +857,7 @@ def _wheel(view, x, y, notches):
 
 def test_zoom_follows_pointer_with_limits_and_reset(qapp):
     from PySide6.QtWidgets import QApplication
-    z = ui.ZoomView()
+    z = ZoomView()
     z.resize(400, 300)
     z.show()
     QApplication.processEvents()
@@ -870,7 +878,7 @@ def test_zoom_follows_pointer_with_limits_and_reset(qapp):
     assert abs(before.x() - after.x()) < 2 and abs(before.y() - after.y()) < 2  # point under pointer stays
     for _ in range(40):
         _wheel(z, 100, 100, 1)
-    assert abs(z.scale_now() - ui.ZoomView.MAX_ZOOM * 4) < 1e-6 and z.zoom_percent() == 400  # upper limit
+    assert abs(z.scale_now() - ZoomView.MAX_ZOOM * 4) < 1e-6 and z.zoom_percent() == 400  # upper limit
     assert detail == [1]  # sharper copy requested once
     z.reset_zoom()
     assert abs(z.scale_now() - fit) < 1e-9
@@ -881,7 +889,7 @@ def test_image_tab_uses_zoom_view(fresh, monkeypatch):
 
     class Reply(QObject):
         finished = Signal()
-        def error(self): return ui.QNetworkReply.NoError
+        def error(self): return QNetworkReply.NoError
         def errorString(self): return ""
         def readAll(self):
             pm = QPixmap(64, 32); pm.fill(Qt.blue)
@@ -1003,7 +1011,7 @@ def test_zip_last_item_failing_leaves_nothing_to_retry(qapp, tmp_path, monkeypat
 
 def test_zoom_stays_in_limits_after_resize(qapp):
     from PySide6.QtWidgets import QApplication
-    z = ui.ZoomView()
+    z = ZoomView()
     z.resize(400, 300)
     z.show()
     QApplication.processEvents()
@@ -1173,8 +1181,8 @@ def test_themes_apply_and_restore(win):
 def test_hover_preview_video_one_at_a_time(fresh, monkeypatch):
     from PySide6.QtWidgets import QApplication
     sources = []
-    monkeypatch.setattr(ui.QMediaPlayer, "setSource", lambda self, url: sources.append(url.toString()))
-    monkeypatch.setattr(ui.QMediaPlayer, "play", lambda self: None)
+    monkeypatch.setattr(QMediaPlayer, "setSource", lambda self, url: sources.append(url.toString()))
+    monkeypatch.setattr(QMediaPlayer, "play", lambda self: None)
     fresh.show()
     st = fresh.first
     vid = Post(2, "h", "https://x/2.webm", "", "", [], "s", 0, 16, 9)
@@ -1186,7 +1194,7 @@ def test_hover_preview_video_one_at_a_time(fresh, monkeypatch):
     pv.hover(1)
     assert pv._timer.isActive() and pv.widget is None  # waits for the mouse to rest
     pv._timer.timeout.emit()
-    assert isinstance(pv.widget, ui.VideoView) and sources == ["https://x/2.webm"]
+    assert isinstance(pv.widget, VideoView) and sources == ["https://x/2.webm"]
     cell = st.view.visualRect(st.model.index(1))
     assert cell.contains(pv.widget.geometry()) and pv.widget.testAttribute(Qt.WA_TransparentForMouseEvents)
     pv.hover(2)  # moving on drops the first preview right away
@@ -1204,7 +1212,7 @@ def test_hover_preview_skips_big_gifs(fresh, monkeypatch):
         downloadProgress = Signal("qlonglong", "qlonglong")
         aborted = False
         def abort(self): self.aborted = True
-        def error(self): return ui.QNetworkReply.NoError
+        def error(self): return QNetworkReply.NoError
         def deleteLater(self): pass
     replies = []
     monkeypatch.setattr(ui.QNetworkAccessManager, "get", lambda self, req: replies.append(GifReply()) or replies[-1])
@@ -1213,7 +1221,7 @@ def test_hover_preview_skips_big_gifs(fresh, monkeypatch):
     pv = st.view.preview
     pv.hover(0)
     pv._timer.timeout.emit()
-    replies[-1].downloadProgress.emit(1000, ui.HoverPreview.GIF_MAX_BYTES + 1)
+    replies[-1].downloadProgress.emit(1000, HoverPreview.GIF_MAX_BYTES + 1)
     assert replies[-1].aborted and pv._reply is None and pv.widget is None
 
 
@@ -1345,7 +1353,7 @@ def test_together_skips_huge_gifs(fresh, monkeypatch):
     monkeypatch.setattr(ui.QNetworkAccessManager, "get", lambda self, req: replies.append(GifReply()) or replies[-1])
     gif = Post(7, "h", "https://x/7.gif", "", "", [], "s", 0, 10, 10)
     tab = ui.TogetherTab([gif, mk(8)], fresh.nam)
-    replies[0].downloadProgress.emit(10, ui.HoverPreview.GIF_MAX_BYTES + 1)
+    replies[0].downloadProgress.emit(10, HoverPreview.GIF_MAX_BYTES + 1)
     assert replies[0].aborted and "large GIF" in tab.cells[7].text()
     tab.release()
 
@@ -1426,7 +1434,7 @@ def test_hover_preview_gif_plays_on_its_tile(fresh, monkeypatch):
     class GifReply(QObject):
         finished = Signal()
         downloadProgress = Signal("qlonglong", "qlonglong")
-        def error(self): return ui.QNetworkReply.NoError
+        def error(self): return QNetworkReply.NoError
         def readAll(self): return QByteArray(gif)
         def abort(self): pass
         def deleteLater(self): pass
@@ -1441,7 +1449,7 @@ def test_hover_preview_gif_plays_on_its_tile(fresh, monkeypatch):
     pv._timer.timeout.emit()
     replies[-1].finished.emit()
     assert isinstance(pv.widget, ui.QLabel) and pv._movie is not None
-    assert pv._movie.state() == ui.QMovie.Running and pv.widget.movie() is pv._movie
+    assert pv._movie.state() == QMovie.Running and pv.widget.movie() is pv._movie
     assert st.view.visualRect(st.model.index(1)).contains(pv.widget.geometry())
     pv.hover(-1)
     assert pv.widget is None and pv._movie is None
@@ -1492,8 +1500,8 @@ def test_no_native_video_windows(fresh, monkeypatch):
     """Qt's QVideoWidget embeds a native window, which turns the whole window into separate native surfaces
     (closed tabs and the last video frame then linger on screen, and the grid flashes). Never create one."""
     from PySide6.QtWidgets import QApplication
-    monkeypatch.setattr(ui.QMediaPlayer, "setSource", lambda self, url: None)
-    monkeypatch.setattr(ui.QMediaPlayer, "play", lambda self: None)
+    monkeypatch.setattr(QMediaPlayer, "setSource", lambda self, url: None)
+    monkeypatch.setattr(QMediaPlayer, "play", lambda self: None)
     monkeypatch.setattr(ui.QNetworkAccessManager, "get", lambda self, req: _NeverReply())
     fresh.show()
     st = fresh.first
@@ -1670,7 +1678,7 @@ def test_favorite_gallery_opens_gallery_tab(win, monkeypatch):
 
 
 def test_eh_tag_list_shows_no_zero_counts(qapp):
-    tl = ui.TagList()
+    tl = TagList()
     g = _eh_gallery()
     g.tag_info = {"female:long_hair": ("general", 0)}  # as parse_gdata makes it: e-hentai sends no counts
     tl.set_post(g)
@@ -1812,12 +1820,12 @@ def test_right_click_on_ticked_post_acts_on_all_ticked(fresh, monkeypatch):
 
 def test_failed_stream_downloads_video_and_plays_it_from_disk(fresh, monkeypatch):
     sources = []
-    monkeypatch.setattr(ui.QMediaPlayer, "play", lambda self: None)
-    monkeypatch.setattr(ui.QMediaPlayer, "setSource", lambda self, url: sources.append(url))
+    monkeypatch.setattr(QMediaPlayer, "play", lambda self: None)
+    monkeypatch.setattr(QMediaPlayer, "setSource", lambda self, url: sources.append(url))
 
     class Reply(QObject):
         finished = Signal()
-        error = lambda self: ui.QNetworkReply.NoError
+        error = lambda self: QNetworkReply.NoError
         readAll = lambda self: QByteArray(b"webm bytes")
         errorString = lambda self: ""
         abort = deleteLater = lambda self: None
@@ -1841,3 +1849,20 @@ def test_failed_stream_downloads_video_and_plays_it_from_disk(fresh, monkeypatch
 def test_big_images_are_allowed_to_decode():
     from PySide6.QtGui import QImageReader
     assert QImageReader.allocationLimit() >= 1024
+
+
+def test_idle_status_bar_and_help_text(fresh):
+    vis = lambda w: w.isVisibleTo(fresh)  # noqa: E731
+    fresh.show()
+    assert fresh.progress_label.text() == "Downloads: idle"
+    assert not vis(fresh.progress_bar) and not vis(fresh.cancel_btn) and not vis(fresh.retry_btn)
+    fresh._on_progress(1, 3, 1, 1)
+    assert vis(fresh.progress_bar) and vis(fresh.cancel_btn) and vis(fresh.retry_btn)
+    fresh._on_progress(0, 0, 0, 0)
+    assert not vis(fresh.cancel_btn) and fresh.progress_label.text() == "Downloads: idle"
+    st = fresh.first
+    assert vis(st.grid_help)  # empty grid: the help shows
+    st.model.append([mk(1)])
+    st._update_counts()
+    assert not vis(st.grid_help) and "Shift+click" in st.view.toolTip()
+    fresh.hide()

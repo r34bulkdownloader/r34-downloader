@@ -154,7 +154,6 @@ class Downloader(QObject):
         data = bytes(it.reply.readAll())
         try:
             it.file.write(data)
-            it.file.flush()
             it.written += len(data)
         except OSError as e:
             it.error = str(e)
@@ -229,7 +228,8 @@ class Downloader(QObject):
                 self.concurrency = max(FAST_MIN, self.concurrency - 1)
 
     def _error(self, it: _Item):
-        self._adapt(it)
+        if self.fast:  # a failure is never a reason for more at once (a "too many requests" answer is quick)
+            self.concurrency = max(FAST_MIN, self.concurrency - 1)
         if it.retries < len(self.retry_delays):
             log.info("download retry %d: %s: %s", it.retries + 1, scrub(it.url), scrub(it.error))
             delay = self.retry_delays[it.retries]

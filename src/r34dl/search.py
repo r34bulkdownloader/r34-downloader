@@ -13,7 +13,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtNetwork import QNetworkReply
 from PySide6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLabel, QMenu, QToolButton, QMessageBox, QPushButton, QSizePolicy,
+    QComboBox, QFrame, QHBoxLayout, QLabel, QMenu, QToolButton, QMessageBox, QPushButton, QSizePolicy,
     QSpinBox, QVBoxLayout, QWidget,
 )
 
@@ -21,7 +21,8 @@ from . import api, config
 from .models import Post
 from .sites import Site
 from .grid import ResultsModel, ResultsView
-from .widgets import BLACKLIST_SERVER_MAX, CELL_PAD, MAX_THUMBS, PAGE_SIZE, TagEdit, hint_label, open_in_browser, snap_thumb, wrapped
+from .widgets import (BLACKLIST_SERVER_MAX, CELL_PAD, MAX_THUMBS, PAGE_SIZE, PRIMARY_STYLE, TagEdit, hint_label,
+                      open_in_browser, snap_thumb, wrapped)
 
 if TYPE_CHECKING:  # type hints only: ui imports this module
     from .ui import MainWindow
@@ -101,6 +102,7 @@ class SearchTab(QWidget):
         self.tags_hint = hint_label("")
         sv.addWidget(self.tags_hint)
         self.search_btn = QPushButton("Search")
+        self.search_btn.setStyleSheet(PRIMARY_STYLE)
         self.tag_widgets = [include_label, self.include_edit, exclude_label, self.exclude_edit, self.tags_hint,
                             self.search_btn]
         self.search_btn.setToolTip("Ctrl+Enter in either box also searches")
@@ -109,14 +111,23 @@ class SearchTab(QWidget):
         for ed in (self.include_edit, self.exclude_edit):
             QShortcut(QKeySequence("Ctrl+Return"), ed, activated=self.search, context=Qt.WidgetShortcut)
             QShortcut(QKeySequence("Ctrl+Enter"), ed, activated=self.search, context=Qt.WidgetShortcut)
-        self.save_label = QLabel()
-        self.save_label.setWordWrap(True)
-        pick = QPushButton("Choose folder…")
+        line = QFrame()
+        line.setFrameShape(QFrame.HLine)
+        line.setFrameShadow(QFrame.Sunken)
+        sv.addSpacing(6)
+        sv.addWidget(line)
+        sv.addWidget(wrapped("<b>Download</b>"))
+        self.save_label = hint_label("")
+        self.save_label.setTextFormat(Qt.PlainText)
+        pick = QPushButton("Change…")
+        pick.setToolTip("Choose the folder downloads are saved to")
         pick.clicked.connect(win._pick_folder)
-        sv.addWidget(self.save_label)
-        sv.addWidget(pick)
-        self.template_label = QLabel()
-        self.template_label.setWordWrap(True)
+        save_row = QHBoxLayout()
+        save_row.addWidget(self.save_label, 1)
+        save_row.addWidget(pick, 0, Qt.AlignTop)
+        sv.addLayout(save_row)
+        self.template_label = hint_label("")
+        self.template_label.setTextFormat(Qt.PlainText)
         sv.addWidget(self.template_label)
         self.dl_btn = QToolButton()
         self.dl_btn.setText("Download 0")
@@ -124,6 +135,7 @@ class SearchTab(QWidget):
         self.dl_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
         self.dl_btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.dl_btn.setToolTip("Download the ticked posts · arrow: download them as one folder or ZIP (albums)")
+        self.dl_btn.setStyleSheet(PRIMARY_STYLE + "QToolButton { padding-right: 20px; }")
         dl_menu = QMenu(self.dl_btn)
         dl_menu.addAction("Download", self.download_selected)
         dl_menu.addAction("Download as folder…", lambda: self.download_ticked(False))
@@ -150,11 +162,13 @@ class SearchTab(QWidget):
         self.slideshow_btn.clicked.connect(lambda: self.win.start_slideshow(self))
         bar.addWidget(self.slideshow_btn)
         right.addLayout(bar)
-        right.addWidget(hint_label(
-            "Click a picture to open it in a tab · Ctrl+click or middle-click opens it in the background · "
-            "tick the box in the corner to select it for Download · Shift+click selects a range · "
-            "a green ↓ means you downloaded it before · ♥ marks a favorite."))
+        help_text = ("Click a picture to open it in a tab · Ctrl+click or middle-click opens it in the background · "
+                     "tick the box in the corner to select it for Download · Shift+click selects a range · "
+                     "a green ↓ means you downloaded it before · ♥ marks a favorite.")
+        self.grid_help = hint_label(help_text)  # only while the grid is empty; then it's the grid's tooltip
+        right.addWidget(self.grid_help)
         self.view = ResultsView()
+        self.view.setToolTip(help_text)
         self.view.setModel(self.model)
         self.view.preview.nam = win.nam
         # e-hentai posts have no file address until opened, so nothing to preview
@@ -201,8 +215,8 @@ class SearchTab(QWidget):
         return (text[:28] + "…" if len(text) > 29 else text) or "Search"
 
     def refresh_settings_labels(self):
-        self.save_label.setText(f"Save to: {api.home_short(self.win.cfg['save_dir'])}")
-        self.template_label.setText(f"Name: {config.site_cfg(self.win.cfg, self.site.name)['template']}")
+        self.save_label.setText(f"Saves to {api.home_short(self.win.cfg['save_dir'])}")
+        self.template_label.setText(f"File names: {config.site_cfg(self.win.cfg, self.site.name)['template']}")
 
     # ---- site
     def _use_site(self, name: str):
@@ -573,6 +587,7 @@ class SearchTab(QWidget):
             pages = f" · Page {self._current_page()} of {self._pages} loaded" if self._pages else ""
             self.count_label.setText(f"{len(self.model.posts)} loaded{pages} · {n} selected{hidden}{loading}")
         self.dl_btn.setText(f"Download {n}")
+        self.grid_help.setVisible(not self.model.posts)
         self.together_btn.setEnabled(n >= 2)
         self.slideshow_btn.setEnabled(bool(self.model.posts))
 
@@ -744,5 +759,6 @@ class FavoritesTab(SearchTab):
         what = f"{shown} of {total} favorites" if shown != total else f"{total} favorites"
         self.count_label.setText(f"{what} · {n} selected{hidden}")
         self.dl_btn.setText(f"Download {n}")
+        self.grid_help.setVisible(not self.model.posts)
         self.together_btn.setEnabled(n >= 2)
         self.slideshow_btn.setEnabled(bool(self.model.posts))

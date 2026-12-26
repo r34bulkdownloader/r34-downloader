@@ -28,6 +28,7 @@ BLOCKED_MSG = ("e-hentai says pages are being opened too fast, or has blocked th
                "Wait (it can take an hour) and try again.")
 _BLOCKED_TEXTS = (b"opening pages too fast", b"temporarily banned")  # its short plain-text warning/ban pages
 EH_BLOCKED_PAUSE_MS = 60000  # after such a page nothing is sent for a minute
+HTTPS_PROBE_MS = 5000  # how long a plain-http picture server gets to answer over https before http is used
 _IMAGE_EXT = ("jpg", "jpeg", "png", "gif", "webp")
 _ORIGINS = ("https://e-hentai.org/", "https://api.e-hentai.org/")
 _list_gens = itertools.count(-1, -1)  # list_all_pages' generations: search tabs use positive ones
@@ -275,7 +276,19 @@ class EhentaiSite(Site):
         url = original if for_download and self.queue.logged_in and original else shown
         if not isinstance(url, str) or not eh.safe_image_url(url):  # the album may come from a saved favorite
             return cb(post, "The picture's address was refused.")
-        post.file_url = url
+        known = eh.https_known(url) if url.startswith("http://") else False
+        if known is None:  # a plain-http picture server not tried yet: ask it over https once
+            req = api.request(eh.to_https(url))
+            req.setTransferTimeout(HTTPS_PROBE_MS)
+            reply = self.queue._nam.head(req)
+
+            def answered():
+                reply.deleteLater()
+                eh.learn_https(url, reply.attribute(QNetworkRequest.HttpStatusCodeAttribute) is not None)
+                self._pick(post, for_download, cb)
+            reply.finished.connect(answered)
+            return
+        post.file_url = eh.to_https(url) if known else url
         cb(post, None)
 
 

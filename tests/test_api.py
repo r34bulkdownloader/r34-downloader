@@ -208,3 +208,9 @@ def test_parse_credentials_reads_the_sites_line(text):
 def test_parse_credentials_partial_and_garbage():
     assert api.parse_credentials("user_id=42") == ("42", None)
     assert api.parse_credentials("hello") == (None, None)
+
+
+def test_request_avoids_http2():
+    # an HTTP/2 connection that died with a network change is reused forever; HTTP/1.1 reconnects after a timeout
+    from PySide6.QtNetwork import QNetworkRequest
+    assert api.request("https://example.com").attribute(QNetworkRequest.Http2AllowedAttribute) is False

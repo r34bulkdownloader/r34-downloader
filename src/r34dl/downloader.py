@@ -9,7 +9,7 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 
 from .api import request, scrub
 from .naming import unique_path
-from .sites.ehentai import safe_image_url
+from .sites.ehentai import https_known, learn_https, safe_image_url, to_https
 
 log = logging.getLogger(__name__)
 
@@ -28,6 +28,7 @@ class _Item:
         self.n = next(_counter)
         self.url = url  # as queued: item_done reports this one
         self.fetch_url = url  # where a redirect sent us
+        self.http = ""  # a plain-http fetch_url being tried over https first
         self.headers = self.login_headers = headers or {}
         self.refresh = refresh  # refresh(cb): looks the picture up again before a retry; cb(new address or None)
         self.started = 0.0
@@ -140,7 +141,9 @@ class Downloader(QObject):
         it.written = 0
         it.error = ""
         it.started = time.monotonic()
-        req = request(it.fetch_url)
+        url = it.fetch_url
+        it.http = url if url.startswith("http://") and https_known(url) is not False else ""
+        req = request(to_https(url) if it.http else url)
         for k, v in it.headers.items():
             req.setRawHeader(k, v)
         if it.headers:  # Qt would send these (login cookies) on to whatever host a redirect names
@@ -189,9 +192,14 @@ class Downloader(QObject):
             self._start(it)
             return
         err = it.error or (it.reply.errorString() if it.reply.error() != QNetworkReply.NoError else "")
+        status = it.reply.attribute(QNetworkRequest.HttpStatusCodeAttribute)
+        if it.http:  # any answer at all means the server speaks https
+            learn_https(it.http, status is not None)
+            if status is None and not it.error:  # no answer over https: plain http at once, no retry spent
+                self._close(it, remove=True)
+                return self._start(it)
         if err:
             it.error = err
-            status = it.reply.attribute(QNetworkRequest.HttpStatusCodeAttribute)
             fresh = self.fast and it.refresh  # another address may well work
             if isinstance(status, int) and 400 <= status < 500 and status not in (408, 429) and not fresh:
                 it.retries = len(self.retry_delays)  # gone or forbidden: asking again won't help

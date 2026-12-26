@@ -294,3 +294,12 @@ def test_fast_failures_lower_the_download_count(qapp, tmp_path):
     d._running.append(it)
     d._error(it)
     assert d.concurrency == 9
+
+
+def test_plain_http_is_tried_over_https_first_then_http(qapp, server, tmp_path):
+    from r34dl.sites import ehentai as eh
+    d = Downloader()
+    d.add([(server.url + "/ok", tmp_path / "a.jpg")])
+    run_until_finished(d)
+    assert (tmp_path / "a.jpg").stat().st_size == 100  # the test server only speaks http: the fallback got it
+    assert eh.https_known(server.url + "/ok") is False  # and the next file from it goes straight to http

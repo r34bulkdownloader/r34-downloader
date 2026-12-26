@@ -2,6 +2,7 @@
 import time
 from pathlib import Path
 
+import pytest
 from PySide6.QtCore import QEventLoop, QObject, QTimer, QUrl, Signal
 from PySide6.QtNetwork import QNetworkReply, QNetworkRequest
 
@@ -63,6 +64,9 @@ class FakeNam:
 
     def post(self, req, body):
         return self._reply(req, bytes(body))
+
+    def head(self, req):
+        return self._reply(req)
 
 
 def spin_until(cond, timeout=10):
@@ -628,3 +632,15 @@ def test_polite_feeder_gives_no_page_lookup_for_retries(qapp, tmp_path):
     f = ehclient.EhDownloadFeeder(site, dl)
     f.add([(_pages(1)[0], tmp_path / "0.jpg")])
     assert len(dl.added[0]) == 2
+
+
+@pytest.mark.parametrize("https_answers", [True, False])
+def test_plain_http_picture_server_is_asked_over_https_first(qapp, https_answers):
+    page = fix("picture_original.html").replace(b'src="https://node1', b'src="http://node1')
+    site = _site({"/s/": (200, page), "node1": (200 if https_answers else None, b"")})
+    p = _page()
+    assert _resolve(site, p, False) is None
+    assert p.file_url.startswith("https://node1" if https_answers else "http://node1")
+    assert sum("node1" in url for _, url, *_ in site.queue._nam.sent) == 1
+    p = _page()
+    assert _resolve(site, p, False) is None and sum("node1" in url for _, url, *_ in site.queue._nam.sent) == 1  # asked once

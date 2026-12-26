@@ -62,6 +62,12 @@ def _eh_queue_holds_real_requests(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_https_memory(monkeypatch):
+    from r34dl.sites import ehentai
+    monkeypatch.setattr(ehentai, "_https_ok", {})  # which picture servers speak https is learnt per run
+
+
+@pytest.fixture(autouse=True)
 def _no_screen_inhibit(monkeypatch):
     # full-screen tests must not ask the real desktop to keep the screen awake
     from r34dl import widgets

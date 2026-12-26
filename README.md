@@ -116,6 +116,9 @@ Names are cleaned for the file system and shortened if too long; an existing fil
 - **Optional master password** for the User ID, API key and e-hentai login: encrypted with scrypt + AES-GCM, asked once at
   startup. A forgotten password can't be recovered; you enter the key again from your rule34.xxx account.
 - **Log viewer** (Settings → Show log…). API keys are removed from every log line.
+- **Encrypted connections:** everything goes over https. An e-hentai picture server that only offers a plain
+  http address is tried over https first; plain http is used only if it doesn't answer there (no login is ever
+  sent to it).
 
 ## e-hentai.org
 

@@ -195,3 +195,26 @@ def safe_image_url(url: str) -> bool:
     except ValueError:
         return True  # a host name; shortcut: one that resolves to a private IP is out of scope for this pure check
     return _ip_ok(ip)
+
+
+# picture server ("host:port" of its plain-http address) -> it answers over https too; learnt once per run
+_https_ok: dict[str, bool] = {}
+
+
+def _server(url: str) -> str:
+    q = QUrl(url)
+    return f"{q.host().lower()}:{q.port(80)}"
+
+
+def https_known(url: str) -> bool | None:
+    """For a plain-http picture address: whether its server is known to answer over https (None = not tried)."""
+    return _https_ok.get(_server(url))
+
+
+def learn_https(url: str, ok: bool) -> None:
+    _https_ok[_server(url)] = ok
+
+
+def to_https(url: str) -> str:
+    """The same address over https; a port named in it stays."""
+    return "https://" + url[len("http://"):] if url.startswith("http://") else url

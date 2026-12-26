@@ -81,6 +81,9 @@ def request(url: str) -> QNetworkRequest:
     req = QNetworkRequest(QUrl(url))
     req.setRawHeader(b"User-Agent", USER_AGENT)
     req.setTransferTimeout(TIMEOUT_MS)
+    # Qt keeps one HTTP/2 connection per host and never drops it on a timeout: after a network change every
+    # request hangs on the dead one. HTTP/1.1 closes a timed-out connection, so the next request reconnects.
+    req.setAttribute(QNetworkRequest.Http2AllowedAttribute, False)
     return req
 
 
